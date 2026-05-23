@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adaptive NLP Interview Evaluation System</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- React & Babel CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Axios CDN -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Lucide Icons CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom styling & Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        dark: {
+                            base: '#0B0F19',
+                            card: '#161F30',
+                            input: '#1F2E47',
+                            border: '#2E4366'
+                        },
+                        neon: {
+                            blue: '#38BDF8',
+                            purple: '#A855F7',
+                            green: '#10B981',
+                            red: '#EF4444'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body {
+            background-color: #05070C;
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+                radial-gradient(at 50% 0%, hsla(225,39%,30%,0.2) 0, transparent 50%),
+                radial-gradient(at 100% 100%, hsla(238,36%,8%,1) 0, transparent 50%);
+            color: #E2E8F0;
+            overflow-x: hidden;
+        }
+        
+        .glass-panel {
+            background: rgba(22, 31, 48, 0.45);
+            backdrop-filter: blur(16px) saturate(120%);
+            -webkit-backdrop-filter: blur(16px) saturate(120%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        
+        .neon-glow-blue:hover {
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .neon-glow-green:hover {
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+            transition: all 0.3s ease;
+        }
+        
+        .gradient-text {
+            background: linear-gradient(135deg, #38BDF8 0%, #A855F7 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .timer-glow {
+            text-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.4s ease-out;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Base URL for backend requests
+        const API_BASE = "/api/v1";
+
+        // Global Header Component
+        function Header({ currentCandidate, onLogout }) {
+            return (
+                <header class="w-full py-5 px-6 md:px-12 flex justify-between items-center glass-panel border-b border-white/5 sticky top-0 z-50">
+                    <div class="flex items-center gap-3">
+                        <div class="h-10 w-10 bg-gradient-to-tr from-neon-blue to-neon-purple rounded-xl flex items-center justify-center shadow-lg shadow-neon-blue/20">
+                            <i class="fas fa-microchip h-6 w-6 text-white"></i>
+                        </div>
+                        <div>
+                            <span class="font-outfit font-bold text-lg md:text-xl tracking-tight text-white">Adaptive NLP</span>
+                            <span class="font-outfit text-xs md:text-sm text-neon-blue block uppercase font-semibold leading-none">Interview Lab</span>
+                        </div>
+                    </div>
+                    
+                    {currentCandidate && (
+                        <div class="flex items-center gap-4">
+                            <div class="hidden sm:flex flex-col text-right">
+                                <span class="text-sm font-semibold text-white">{currentCandidate.name}</span>
+                                <span class="text-xs text-slate-400">{currentCandidate.email}</span>
+                            </div>
+                            <div class="h-9 w-9 bg-slate-800 border border-slate-700 rounded-full flex items-center justify-center text-neon-blue font-bold">
+                                {currentCandidate.name.charAt(0).toUpperCase()}
+                            </div>
+                            <button onClick={onLogout} class="text-slate-400 hover:text-neon-red transition-colors p-2 rounded-lg hover:bg-white/5" title="Exit Interview">
+                                <i class="fas fa-sign-out-alt h-5 w-5"></i>
+                            </button>
+                        </div>
+                    )}
+                </header>
+            );
+        }
+
+        // 1. Landing View Component
+        function LandingView({ onStart }) {
+            return (
+                <main class="max-w-6xl mx-auto px-6 py-12 md:py-24 flex flex-col lg:flex-row items-center gap-12">
+                    <div class="flex-1 space-y-6 text-center lg:text-left">
+                        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-neon-blue/10 border border-neon-blue/30 text-neon-blue text-xs font-semibold uppercase tracking-wider">
+                            <span class="h-2 w-2 rounded-full bg-neon-blue animate-pulse"></span>
+                            Production NLP Evaluation Engine
+                        </div>
+                        <h1 class="text-4xl md:text-6xl font-outfit font-extrabold text-white leading-tight">
+                            Intelligent <br />
+                            <span class="gradient-text">Adaptive Interviews</span><br />
+                            Engineered Locally.
+                        </h1>
+                        <p class="text-slate-400 text-lg md:text-xl max-w-xl mx-auto lg:mx-0 font-light leading-relaxed">
+                            A modular, research-oriented evaluation system. Analyzes semantic comprehension, vocabulary depth, syntactic structure, and sentiment using local deterministic NLP pipelines.
+                        </p>
+                        
+                        <div class="flex flex-wrap justify-center lg:justify-start gap-4 pt-4">
+                            <div class="flex items-center gap-2 text-xs md:text-sm text-slate-300 bg-slate-900/60 border border-slate-800 px-4 py-2.5 rounded-xl">
+                                <i class="fas fa-shield-halved h-4 w-4 text-neon-green"></i> Local spaCy & NLTK
+                            </div>
+                            <div class="flex items-center gap-2 text-xs md:text-sm text-slate-300 bg-slate-900/60 border border-slate-800 px-4 py-2.5 rounded-xl">
+                                <i class="fas fa-bolt h-4 w-4 text-neon-blue"></i> Rule-Based Difficulty
+                            </div>
+                            <div class="flex items-center gap-2 text-xs md:text-sm text-slate-300 bg-slate-900/60 border border-slate-800 px-4 py-2.5 rounded-xl">
+                                <i class="fas fa-chart-bar h-4 w-4 text-neon-purple"></i> Radar & Trend Reports
+                            </div>
+                        </div>
+
+                        <div class="pt-6">
+                            <button onClick={onStart} class="px-8 py-4 bg-gradient-to-r from-neon-blue to-neon-purple text-white font-semibold rounded-xl shadow-lg shadow-neon-blue/20 hover:opacity-95 transform transition-all hover:-translate-y-0.5 active:translate-y-0 neon-glow-blue flex items-center gap-3 mx-auto lg:mx-0">
+                                Get Onboarded
+                                <i class="fas fa-arrow-right h-5 w-5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 w-full max-w-md lg:max-w-none">
+                        <div class="glass-panel rounded-3xl p-8 space-y-6 relative overflow-hidden">
+                            <div class="absolute -right-16 -top-16 w-32 h-32 bg-neon-blue/10 rounded-full blur-3xl"></div>
+                            <div class="absolute -left-16 -bottom-16 w-32 h-32 bg-neon-purple/10 rounded-full blur-3xl"></div>
+                            
+                            <h3 class="font-outfit font-bold text-xl text-white border-b border-white/5 pb-4 flex items-center gap-2.5">
+                                <i class="fas fa-microscope text-neon-blue"></i>
+                                Evaluation Architecture
+                            </h3>
+                            
+                            <div class="space-y-4">
+                                <div class="p-4 bg-slate-900/40 rounded-2xl border border-white/5 flex items-start gap-4">
+                                    <div class="p-2 bg-neon-blue/15 rounded-lg text-neon-blue"><i class="fas fa-network-wired h-5 w-5"></i></div>
+                                    <div>
+                                        <h4 class="font-semibold text-white text-sm">Semantic Understanding Engine</h4>
+                                        <p class="text-xs text-slate-400 mt-1">Local MiniLM embeddings measure cosine similarity against master references.</p>
+                                    </div>
+                                </div>
+                                <div class="p-4 bg-slate-900/40 rounded-2xl border border-white/5 flex items-start gap-4">
+                                    <div class="p-2 bg-neon-purple/15 rounded-lg text-neon-purple"><i class="fas fa-book-open h-5 w-5"></i></div>
+                                    <div>
+                                        <h4 class="font-semibold text-white text-sm">Communication Analysis</h4>
+                                        <p class="text-xs text-slate-400 mt-1">Calculates sentence complexity, Flesch readability index, Type-Token richness, and hesitation.</p>
+                                    </div>
+                                </div>
+                                <div class="p-4 bg-slate-900/40 rounded-2xl border border-white/5 flex items-start gap-4">
+                                    <div class="p-2 bg-neon-green/15 rounded-lg text-neon-green"><i class="fas fa-code-branch h-5 w-5"></i></div>
+                                    <div>
+                                        <h4 class="font-semibold text-white text-sm">Deterministic Rule Adaptation</h4>
+                                        <p class="text-xs text-slate-400 mt-1">Difficulty scales dynamically based on joint knowledge and vocabulary scores.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </main>
+            );
+        }
+
+        // 2. Candidate Onboarding/Registration View
+        function RegisterView({ onRegistered }) {
+            const [name, setName] = useState("");
+            const [email, setEmail] = useState("");
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState("");
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError("");
+                setLoading(true);
+                
+                try {
+                    const response = await axios.post(`${API_BASE}/auth/register`, { name, email });
+                    onRegistered(response.data);
+                } catch (err) {
+                    setError(err.response?.data?.detail || "Registration failed. Try again.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <main class="max-w-md mx-auto px-6 py-16 md:py-24">
+                    <div class="glass-panel rounded-3xl p-8 space-y-6 relative overflow-hidden">
+                        <div class="absolute -right-20 -top-20 w-40 h-40 bg-neon-purple/5 rounded-full blur-3xl"></div>
+                        
+                        <div class="text-center space-y-2">
+                            <h2 class="text-2xl md:text-3xl font-outfit font-extrabold text-white">Candidate Onboarding</h2>
+                            <p class="text-sm text-slate-400">Initialize your adaptive session profile</p>
+                        </div>
+                        
+                        {error && (
+                            <div class="p-4 bg-neon-red/10 border border-neon-red/30 rounded-xl text-neon-red text-sm flex items-start gap-2">
+                                <i class="fas fa-exclamation-circle h-5 w-5 shrink-0"></i>
+                                <span>{error}</span>
+                            </div>
+                        )}
+                        
+                        <form onSubmit={handleSubmit} class="space-y-4">
+                            <div class="space-y-1.5">
+                                <label class="text-xs uppercase font-bold text-slate-400 tracking-wider">Full Name</label>
+                                <div class="relative">
+                                    <i class="fas fa-user absolute left-3.5 top-3.5 h-5 w-5 text-slate-500"></i>
+                                    <input 
+                                        type="text" 
+                                        required 
+                                        placeholder="e.g. John Doe"
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        class="w-full bg-dark-input/50 border border-slate-700/80 rounded-xl py-3 pl-11 pr-4 text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue focus:ring-1 focus:ring-neon-blue/30 transition-all font-medium text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <label class="text-xs uppercase font-bold text-slate-400 tracking-wider">Email Address</label>
+                                <div class="relative">
+                                    <i class="fas fa-envelope absolute left-3.5 top-3.5 h-5 w-5 text-slate-500"></i>
+                                    <input 
+                                        type="email" 
+                                        required 
+                                        placeholder="e.g. john@example.com"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        class="w-full bg-dark-input/50 border border-slate-700/80 rounded-xl py-3 pl-11 pr-4 text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue focus:ring-1 focus:ring-neon-blue/30 transition-all font-medium text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <button 
+                                type="submit" 
+                                disabled={loading}
+                                class="w-full py-3.5 mt-2 bg-gradient-to-r from-neon-blue to-neon-purple text-white font-semibold rounded-xl shadow-lg hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2 transform transition-all active:scale-[0.99] neon-glow-blue"
+                            >
+                                {loading ? (
+                                    <span class="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                ) : (
+                                    <>
+                                        Onboard & Launch
+                                        <i class="fas fa-play h-4 w-4"></i>
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    </div>
+                </main>
+            );
+        }
+
+        // 2.5 Objective Test Workspace (Round 1)
+        function ObjectiveTestView({ candidate, initialSessionId, initialQuestion, onQualified, onFailed }) {
+            const [question, setQuestion] = useState(initialQuestion);
+            const [answer, setAnswer] = useState("");
+            const [evaluating, setEvaluating] = useState(false);
+            const [timer, setTimer] = useState(30); // Faster timer for objective
+            const [qIndex, setQIndex] = useState(0);
+            
+            const timerRef = useRef(null);
+
+            useEffect(() => {
+                if (evaluating) return;
+                timerRef.current = setInterval(() => {
+                    setTimer((prev) => {
+                        if (prev <= 1) {
+                            clearInterval(timerRef.current);
+                            handleSubmit(null, true);
+                            return 0;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+                return () => clearInterval(timerRef.current);
+            }, [evaluating, question?.id]);
+
+            const handleSubmit = async (e, isAuto = false) => {
+                if (e) e.preventDefault();
+                if (!answer.trim() && !isAuto) return;
+                
+                clearInterval(timerRef.current);
+                setEvaluating(true);
+                
+                const timeTaken = 30 - timer;
+                const submissionAnswer = answer.trim() || "timeout";
+                
+                try {
+                    const response = await axios.post(`${API_BASE}/interview/round1/submit`, {
+                        interview_id: initialSessionId,
+                        question_id: question.id,
+                        candidate_answer: submissionAnswer,
+                        time_taken: timeTaken
+                    });
+                    
+                    const result = response.data;
+                    if (result.is_completed) {
+                        if (result.is_qualified === 1) {
+                            alert(result.qualification_message);
+                            onQualified(initialSessionId);
+                        } else {
+                            alert(result.qualification_message);
+                            onFailed(initialSessionId);
+                        }
+                    } else {
+                        setQuestion(result.next_question);
+                        setAnswer("");
+                        setQIndex(prev => prev + 1);
+                        setTimer(30);
+                    }
+                } catch (err) {
+                    alert("Submission failed: " + (err.response?.data?.detail || err.message));
+                } finally {
+                    setEvaluating(false);
+                }
+            };
+
+            return (
+                <main class="max-w-4xl mx-auto px-6 py-8">
+                    <div class="w-full flex justify-between items-center bg-slate-900/30 border border-white/5 rounded-2xl p-4 mb-6">
+                        <div class="flex items-center gap-3">
+                            <span class="px-3 py-1 bg-neon-blue/15 text-neon-blue rounded-lg text-xs font-bold uppercase tracking-wider">
+                                Round 1 - Q{qIndex + 1}/10
+                            </span>
+                            <span class="text-sm font-semibold text-slate-300">Objective Screening</span>
+                        </div>
+                    </div>
+
+                    <div class="glass-panel rounded-3xl p-8 space-y-6 relative overflow-hidden mb-6">
+                        <div class="flex justify-between items-start gap-4">
+                            <h2 class="text-xl md:text-2xl font-outfit font-bold text-white leading-snug">
+                                {question.question_text}
+                            </h2>
+                            <div class={`h-16 w-16 rounded-2xl flex flex-col justify-center items-center shrink-0 border timer-glow ${
+                                timer <= 10 ? "border-neon-red/30 bg-neon-red/10 text-neon-red animate-pulse" : "border-neon-blue/20 bg-neon-blue/10 text-neon-blue"
+                            }`}>
+                                <span class="text-xs uppercase font-extrabold leading-none tracking-wider opacity-70">Secs</span>
+                                <span class="text-2xl font-outfit font-black leading-tight mt-0.5">{timer}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-3 pt-4">
+                            {question.options ? question.options.map((opt, i) => (
+                                <button 
+                                    key={i}
+                                    onClick={() => setAnswer(opt)}
+                                    class={`w-full text-left p-4 rounded-xl border transition-all ${
+                                        answer === opt 
+                                        ? "border-neon-blue bg-neon-blue/20 text-white shadow-[0_0_15px_rgba(56,189,248,0.3)]" 
+                                        : "border-slate-700 hover:border-slate-500 bg-slate-900/50 text-slate-300"
+                                    }`}
+                                >
+                                    {opt}
+                                </button>
+                            )) : (
+                                <input 
+                                    type="text" 
+                                    value={answer}
+                                    onChange={(e) => setAnswer(e.target.value)}
+                                    placeholder="Type your short answer..."
+                                    class="w-full bg-dark-input/50 border border-slate-700/80 rounded-xl py-3 px-4 text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue"
+                                />
+                            )}
+                        </div>
+
+                        <button 
+                            onClick={(e) => handleSubmit(e, false)}
+                            disabled={evaluating || !answer}
+                            class="w-full py-4 mt-6 bg-gradient-to-r from-neon-blue to-neon-purple text-white font-bold rounded-2xl shadow-lg hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                            {evaluating ? "Evaluating..." : "Submit Answer"}
+                        </button>
+                    </div>
+                </main>
+            );
+        }
+
+        // 3. Adaptive Interview Workspace Component
+        function InterviewView({ candidate, onFinished, initialSessionId, initialQuestion }) {
+            const [interviewId, setInterviewId] = useState(initialSessionId);
+            const [question, setQuestion] = useState(initialQuestion);
+            const [answer, setAnswer] = useState("");
+            const [loading, setLoading] = useState(false);
+            const [evaluating, setEvaluating] = useState(false);
+            const [timer, setTimer] = useState(60);
+            const [difficulty, setDifficulty] = useState(1);
+            const [qIndex, setQIndex] = useState(0);
+            const [feedback, setFeedback] = useState(null);
+            const [scoreHistory, setScoreHistory] = useState([]);
+            
+            // Speech and Webcam state
+            const [isListening, setIsListening] = useState(false);
+            const [webcamEmotion, setWebcamEmotion] = useState("neutral");
+            const [webcamGaze, setWebcamGaze] = useState("Focused");
+            const [webcamActive, setWebcamActive] = useState(false);
+
+            const timerRef = useRef(null);
+            const videoRef = useRef(null);
+            const canvasRef = useRef(null);
+            const streamRef = useRef(null);
+            const recognitionRef = useRef(null);
+            const snapshotIntervalRef = useRef(null);
+
+            // Initialize Webcam and Speech Recognition
+            useEffect(() => {
+                const initMedia = async () => {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                        streamRef.current = stream;
+                        if (videoRef.current) {
+                            videoRef.current.srcObject = stream;
+                        }
+                        setWebcamActive(true);
+                    } catch (err) {
+                        console.error("Webcam access denied:", err);
+                    }
+                };
+
+                const initSpeech = () => {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    if (SpeechRecognition) {
+                        recognitionRef.current = new SpeechRecognition();
+                        recognitionRef.current.continuous = true;
+                        recognitionRef.current.interimResults = true;
+                        
+                        recognitionRef.current.onresult = (event) => {
+                            let finalTranscript = "";
+                            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                                if (event.results[i].isFinal) {
+                                    finalTranscript += event.results[i][0].transcript + " ";
+                                }
+                            }
+                            if (finalTranscript) {
+                                setAnswer(prev => prev + " " + finalTranscript);
+                            }
+                        };
+                        recognitionRef.current.onerror = (e) => console.error("Speech Recog Error", e);
+                    }
+                };
+
+                initMedia();
+                initSpeech();
+
+                return () => {
+                    if (streamRef.current) {
+                        streamRef.current.getTracks().forEach(track => track.stop());
+                    }
+                    if (snapshotIntervalRef.current) clearInterval(snapshotIntervalRef.current);
+                    if (recognitionRef.current) recognitionRef.current.stop();
+                };
+            }, []);
+
+            // Handle Webcam base64 snapshot interval
+            useEffect(() => {
+                if (webcamActive && !loading && !evaluating && !feedback) {
+                    snapshotIntervalRef.current = setInterval(async () => {
+                        if (videoRef.current && canvasRef.current && interviewId) {
+                            const ctx = canvasRef.current.getContext('2d');
+                            ctx.drawImage(videoRef.current, 0, 0, 320, 240);
+                            const base64Str = canvasRef.current.toDataURL('image/jpeg', 0.8);
+                            
+                            try {
+                                const resp = await axios.post(`${API_BASE}/webcam/frame`, {
+                                    interview_id: interviewId,
+                                    frame_base64: base64Str
+                                });
+                                if (resp.data.dominant_emotion) {
+                                    setWebcamEmotion(resp.data.dominant_emotion);
+                                }
+                                if (resp.data.gaze_status) {
+                                    setWebcamGaze(resp.data.gaze_status);
+                                }
+                            } catch (e) {
+                                // Ignore silent errors for webcam analytics
+                            }
+                        }
+                    }, 3000);
+                } else {
+                    if (snapshotIntervalRef.current) clearInterval(snapshotIntervalRef.current);
+                }
+                return () => {
+                    if (snapshotIntervalRef.current) clearInterval(snapshotIntervalRef.current);
+                }
+            }, [webcamActive, loading, evaluating, feedback, interviewId]);
+
+            const toggleListening = (e) => {
+                e.preventDefault();
+                if (isListening) {
+                    recognitionRef.current?.stop();
+                    setIsListening(false);
+                } else {
+                    recognitionRef.current?.start();
+                    setIsListening(true);
+                }
+            };
+
+            // Initialize Interview Session - Removed because session is initialized by parent
+            // useEffect(() => {
+            //     ...
+            // }, [candidate.id]);
+
+            // Real-Time Countdown Timer Logic
+            useEffect(() => {
+                if (loading || evaluating || feedback) return;
+                
+                timerRef.current = setInterval(() => {
+                    setTimer((prev) => {
+                        if (prev <= 1) {
+                            clearInterval(timerRef.current);
+                            // Auto-submit on timer expire
+                            handleAutoSubmit();
+                            return 0;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+
+                return () => clearInterval(timerRef.current);
+            }, [loading, evaluating, feedback, question?.id]);
+
+            const handleAutoSubmit = () => {
+                handleSubmit(null, true);
+            };
+
+            const handleSubmit = async (e, isAuto = false) => {
+                if (e) e.preventDefault();
+                if (!answer.trim() && !isAuto) return;
+                
+                clearInterval(timerRef.current);
+                setEvaluating(true);
+                
+                const timeTaken = 60 - timer;
+                const submissionAnswer = answer.trim() || "Candidate did not answer in time.";
+                
+                try {
+                    const response = await axios.post(`${API_BASE}/interview/submit`, {
+                        interview_id: interviewId,
+                        question_id: question.id,
+                        candidate_answer: submissionAnswer,
+                        time_taken: timeTaken
+                    });
+                    
+                    const result = response.data;
+                    setScoreHistory(prev => [...prev, result.scores]);
+                    
+                    // Show immediate deterministic NLP feedback
+                    setFeedback({
+                        scores: result.scores,
+                        sentiment: result.sentiment,
+                        readability: result.readability_feedback,
+                        completeness: result.completeness_feedback,
+                        difficulty_change: result.difficulty_change,
+                        is_completed: result.is_completed,
+                        next_question: result.next_question
+                    });
+                } catch (err) {
+                    alert("Submission evaluation failed: " + (err.response?.data?.detail || err.message));
+                } finally {
+                    setEvaluating(false);
+                }
+            };
+
+            const handleNext = () => {
+                if (!feedback) return;
+                
+                if (feedback.is_completed) {
+                    onFinished(interviewId);
+                } else {
+                    setQuestion(feedback.next_question);
+                    setAnswer("");
+                    setDifficulty(feedback.next_question.difficulty);
+                    setQIndex(prev => prev + 1);
+                    setFeedback(null);
+                    setTimer(60);
+                }
+            };
+
+            if (loading) {
+                return (
+                    <div class="max-w-2xl mx-auto py-32 text-center space-y-4">
+                        <span class="h-10 w-10 border-4 border-neon-blue border-t-transparent rounded-full animate-spin inline-block"></span>
+                        <p class="text-slate-400 font-medium">Initializing adaptive natural language pipelines...</p>
+                    </div>
+                );
+            }
+
+            return (
+                <main class="max-w-4xl mx-auto px-6 py-8">
+                    {/* Progress Steps Header */}
+                    <div class="w-full flex justify-between items-center bg-slate-900/30 border border-white/5 rounded-2xl p-4 mb-6">
+                        <div class="flex items-center gap-3">
+                            <span class="px-3 py-1 bg-neon-blue/15 text-neon-blue rounded-lg text-xs font-bold uppercase tracking-wider">
+                                Question {qIndex + 1} of 6
+                            </span>
+                            <span class="text-sm font-semibold text-slate-300 capitalize">{question.category} Analysis</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Current Target Difficulty:</span>
+                            <span class={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
+                                difficulty === 3 ? "bg-neon-red/10 text-neon-red border border-neon-red/20" :
+                                difficulty === 2 ? "bg-neon-purple/10 text-neon-purple border border-neon-purple/20" :
+                                "bg-neon-green/10 text-neon-green border border-neon-green/20"
+                            }`}>
+                                {difficulty === 3 ? "Hard" : difficulty === 2 ? "Medium" : "Easy"}
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Question Card */}
+                    <div class="glass-panel rounded-3xl p-8 space-y-6 relative overflow-hidden mb-6">
+                        <div class="absolute -right-20 -top-20 w-40 h-40 bg-neon-blue/5 rounded-full blur-3xl"></div>
+                        
+                        <div class="flex justify-between items-start gap-4">
+                            <h2 class="text-xl md:text-2xl font-outfit font-bold text-white leading-snug">
+                                {question.question_text}
+                            </h2>
+                            <div class={`h-16 w-16 rounded-2xl flex flex-col justify-center items-center shrink-0 border timer-glow ${
+                                timer <= 15 ? "border-neon-red/30 bg-neon-red/10 text-neon-red animate-pulse" : "border-neon-blue/20 bg-neon-blue/10 text-neon-blue"
+                            }`}>
+                                <span class="text-xs uppercase font-extrabold leading-none tracking-wider opacity-70">Secs</span>
+                                <span class="text-2xl font-outfit font-black leading-tight mt-0.5">{timer}</span>
+                            </div>
+                        </div>
+
+                        {/* Webcam Preview */}
+                        <div class="flex gap-4">
+                            <div class="w-48 h-36 bg-slate-900 rounded-xl overflow-hidden relative border border-slate-700">
+                                <video ref={videoRef} autoPlay muted playsInline class="w-full h-full object-cover"></video>
+                                <div class="absolute bottom-2 left-2 px-2 py-1 bg-black/60 backdrop-blur rounded text-[10px] text-white font-bold tracking-wide uppercase border border-white/10 flex items-center gap-2">
+                                    <div class={`h-1.5 w-1.5 rounded-full ${webcamActive ? 'bg-neon-green animate-pulse' : 'bg-neon-red'}`}></div>
+                                    <span title="Dominant Emotion">{webcamEmotion}</span>
+                                    <span class="text-white/30">|</span>
+                                    <span title="Gaze Status" class={webcamGaze === "Focused" ? "text-neon-green" : "text-amber-400"}>
+                                        <i class="fas fa-eye mr-1"></i>{webcamGaze}
+                                    </span>
+                                </div>
+                            </div>
+                            <canvas ref={canvasRef} width="320" height="240" class="hidden"></canvas>
+                            {/* Removed keywords display for realism */}
+                        </div>
+                    </div>
+
+                    {/* Evaluation Feedback Overlay Panel */}
+                    {feedback ? (
+                        <div class="glass-panel rounded-3xl p-8 border-2 border-neon-green/30 bg-gradient-to-br from-dark-card/90 to-dark-base/90 space-y-6 relative overflow-hidden animate-fadeIn">
+                            <div class="absolute -right-16 -top-16 w-32 h-32 bg-neon-green/10 rounded-full blur-3xl"></div>
+                            
+                            <h3 class="font-outfit font-bold text-2xl text-white border-b border-white/5 pb-4 flex items-center gap-2.5">
+                                <i class="fas fa-check-circle text-neon-green"></i>
+                                Evaluation Summary & Metrics
+                            </h3>
+                            
+                            {/* Score grid */}
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                <div class="bg-slate-950/60 border border-slate-900 p-4 rounded-2xl text-center space-y-1">
+                                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Semantic Sim</span>
+                                    <span class="text-2xl font-outfit font-extrabold text-neon-blue">{feedback.scores.semantic_score}/10</span>
+                                </div>
+                                <div class="bg-slate-950/60 border border-slate-900 p-4 rounded-2xl text-center space-y-1">
+                                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Technical Score</span>
+                                    <span class="text-2xl font-outfit font-extrabold text-neon-purple">{feedback.scores.technical_score}/10</span>
+                                </div>
+                                <div class="bg-slate-950/60 border border-slate-900 p-4 rounded-2xl text-center space-y-1">
+                                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Communication</span>
+                                    <span class="text-2xl font-outfit font-extrabold text-neon-green">{feedback.scores.communication_score}/10</span>
+                                </div>
+                                <div class="bg-slate-950/60 border border-slate-900 p-4 rounded-2xl text-center space-y-1">
+                                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Sentiment</span>
+                                    <span class="text-xl font-outfit font-extrabold text-white block mt-1 uppercase">{feedback.sentiment}</span>
+                                </div>
+                            </div>
+
+                            {/* Granular NLP Textual Assessments */}
+                            <div class="space-y-4 border-t border-white/5 pt-4 text-sm leading-relaxed">
+                                <div class="flex items-start gap-3">
+                                    <i class="fas fa-file-alt h-5 w-5 text-neon-blue shrink-0 mt-0.5"></i>
+                                    <div>
+                                        <h4 class="font-bold text-white">Stylistic & Readability Feedback</h4>
+                                        <p class="text-slate-300 mt-0.5">{feedback.readability}</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start gap-3">
+                                    <i class="fas fa-bullseye h-5 w-5 text-neon-purple shrink-0 mt-0.5"></i>
+                                    <div>
+                                        <h4 class="font-bold text-white">Completeness & Keyword Coverage</h4>
+                                        <p class="text-slate-300 mt-0.5">{feedback.completeness}</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start gap-3">
+                                    <i class="fas fa-code-merge h-5 w-5 text-neon-green shrink-0 mt-0.5"></i>
+                                    <div>
+                                        <h4 class="font-bold text-white">Adaptive Difficulty Outcome</h4>
+                                        <p class="text-slate-300 mt-0.5">
+                                            {feedback.difficulty_change === "increased" ? "Difficulty scaled UP for the next question based on strong scores!" :
+                                             feedback.difficulty_change === "decreased" ? "Difficulty scaled DOWN to restore confidence." :
+                                             "Difficulty maintained."}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button onClick={handleNext} class="w-full py-4 bg-neon-green hover:opacity-95 text-white font-bold rounded-2xl shadow-lg flex items-center justify-center gap-2 text-base neon-glow-green transform transition-all active:scale-[0.99] mt-4">
+                                {feedback.is_completed ? "Generate Final Analytics Report" : "Continue to Next Question"}
+                                <i class="fas fa-arrow-right h-5 w-5"></i>
+                            </button>
+                        </div>
+                    ) : (
+                        /* Submission Form */
+                        <form onSubmit={handleSubmit} class="space-y-4">
+                            <div class="space-y-1.5 relative">
+                                <div class="flex justify-between items-end mb-1.5">
+                                    <label class="text-xs uppercase font-bold text-slate-400 tracking-wider">Candidate Response</label>
+                                    <button 
+                                        onClick={toggleListening}
+                                        type="button"
+                                        class={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border transition-all ${
+                                            isListening 
+                                            ? "bg-neon-red/10 border-neon-red/30 text-neon-red animate-pulse" 
+                                            : "bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-800"
+                                        }`}
+                                    >
+                                        <i class={`fas fa-microphone ${isListening ? '' : 'text-slate-400'}`}></i>
+                                        {isListening ? "Listening..." : "Dictate"}
+                                    </button>
+                                </div>
+                                <textarea
+                                    value={answer}
+                                    onChange={(e) => setAnswer(e.target.value)}
+                                    disabled={evaluating}
+                                    placeholder="Enter your complete technical or analytical response or click dictate..."
+                                    required
+                                    class="w-full min-h-[180px] bg-dark-card/50 border border-slate-700/80 rounded-2xl p-5 text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue focus:ring-1 focus:ring-neon-blue/30 transition-all font-medium text-sm leading-relaxed"
+                                ></textarea>
+                            </div>
+
+                            <button 
+                                type="submit" 
+                                disabled={evaluating || !answer.trim()}
+                                class="w-full py-4 bg-gradient-to-r from-neon-blue to-neon-purple text-white font-bold rounded-2xl shadow-lg hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2 transform transition-all active:scale-[0.99] neon-glow-blue"
+                            >
+                                {evaluating ? (
+                                    <>
+                                        <span class="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                        Running local NLP similarity & communication pipeline...
+                                    </>
+                                ) : (
+                                    <>
+                                        Submit Active Answer
+                                        <i class="fas fa-check-square h-5 w-5"></i>
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    )}
+                </main>
+            );
+        }
+
+        // 4. Analytics & Comprehensive Dashboard View
+        function DashboardView({ interviewId, onReset }) {
+            const [report, setReport] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const radarChartRef = useRef(null);
+            const trendChartRef = useRef(null);
+            const emotionChartRef = useRef(null);
+            const radarChartInstance = useRef(null);
+            const trendChartInstance = useRef(null);
+            const emotionChartInstance = useRef(null);
+
+            useEffect(() => {
+                const fetchReport = async () => {
+                    try {
+                        const response = await axios.get(`${API_BASE}/analytics/report/${interviewId}`);
+                        setReport(response.data);
+                        setLoading(false);
+                    } catch (err) {
+                        alert("Failed to load analytics: " + err.message);
+                    }
+                };
+                fetchReport();
+            }, [interviewId]);
+
+            // Initialize Charts
+            useEffect(() => {
+                if (loading || !report) return;
+
+                // 1. Radar Chart Setup
+                if (radarChartRef.current) {
+                    const ctx = radarChartRef.current.getContext('2d');
+                    if (radarChartInstance.current) {
+                        radarChartInstance.current.destroy();
+                    }
+                    radarChartInstance.current = new Chart(ctx, {
+                        type: 'radar',
+                        data: {
+                            labels: report.radar_data.labels,
+                            datasets: report.radar_data.datasets.map((ds, idx) => ({
+                                label: ds.label,
+                                data: ds.data,
+                                backgroundColor: idx === 0 ? 'rgba(56, 189, 248, 0.2)' : 
+                                                 idx === 1 ? 'rgba(168, 85, 247, 0.2)' : 'rgba(16, 185, 129, 0.2)',
+                                borderColor: idx === 0 ? '#38BDF8' : 
+                                             idx === 1 ? '#A855F7' : '#10B981',
+                                borderWidth: 2,
+                                pointBackgroundColor: idx === 0 ? '#38BDF8' : 
+                                                      idx === 1 ? '#A855F7' : '#10B981',
+                            }))
+                        },
+                        options: {
+                            scales: {
+                                r: {
+                                    angleLines: { color: 'rgba(255, 255, 255, 0.08)' },
+                                    grid: { color: 'rgba(255, 255, 255, 0.08)' },
+                                    pointLabels: { color: '#94A3B8', font: { size: 11, family: 'Inter' } },
+                                    ticks: { display: false, color: '#94A3B8' },
+                                    suggestedMin: 0,
+                                    suggestedMax: 10
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#E2E8F0', font: { family: 'Inter', size: 11 } }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // 2. Trend Line Chart Setup
+                if (trendChartRef.current) {
+                    const ctx = trendChartRef.current.getContext('2d');
+                    if (trendChartInstance.current) {
+                        trendChartInstance.current.destroy();
+                    }
+                    trendChartInstance.current = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: report.trend_data.map(d => `Q${d.question_number} (${d.category})`),
+                            datasets: [
+                                {
+                                    label: 'Technical Score',
+                                    data: report.trend_data.map(d => d.technical_score),
+                                    borderColor: '#38BDF8',
+                                    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                                    fill: true,
+                                    tension: 0.3
+                                },
+                                {
+                                    label: 'Communication Score',
+                                    data: report.trend_data.map(d => d.communication_score),
+                                    borderColor: '#A855F7',
+                                    backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                                    fill: true,
+                                    tension: 0.3
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: {
+                                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                    ticks: { color: '#94A3B8', font: { family: 'Inter', size: 10 } }
+                                },
+                                y: {
+                                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                    ticks: { color: '#94A3B8', font: { family: 'Inter', size: 10 } },
+                                    min: 0,
+                                    max: 10
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#E2E8F0', font: { family: 'Inter', size: 11 } }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // 3. Emotional Trend Chart Setup
+                if (emotionChartRef.current && report.emotion_timeline && report.emotion_timeline.length > 0) {
+                    const ctx = emotionChartRef.current.getContext('2d');
+                    if (emotionChartInstance.current) {
+                        emotionChartInstance.current.destroy();
+                    }
+                    const timeline = report.emotion_timeline;
+                    emotionChartInstance.current = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: timeline.map(d => `Frame ${d.index}`),
+                            datasets: [
+                                {
+                                    label: 'Happy',
+                                    data: timeline.map(d => d.happy),
+                                    borderColor: '#10B981',
+                                    backgroundColor: 'rgba(16, 185, 129, 0.05)',
+                                    fill: false,
+                                    tension: 0.4,
+                                    borderWidth: 2,
+                                    pointRadius: 2
+                                },
+                                {
+                                    label: 'Neutral',
+                                    data: timeline.map(d => d.neutral),
+                                    borderColor: '#38BDF8',
+                                    backgroundColor: 'rgba(56, 189, 248, 0.05)',
+                                    fill: false,
+                                    tension: 0.4,
+                                    borderWidth: 2,
+                                    pointRadius: 2
+                                },
+                                {
+                                    label: 'Fear',
+                                    data: timeline.map(d => d.fear),
+                                    borderColor: '#EF4444',
+                                    backgroundColor: 'rgba(239, 68, 68, 0.05)',
+                                    fill: false,
+                                    tension: 0.4,
+                                    borderWidth: 2,
+                                    pointRadius: 2
+                                },
+                                {
+                                    label: 'Sad',
+                                    data: timeline.map(d => d.sad),
+                                    borderColor: '#A855F7',
+                                    backgroundColor: 'rgba(168, 85, 247, 0.05)',
+                                    fill: false,
+                                    tension: 0.4,
+                                    borderWidth: 2,
+                                    pointRadius: 2
+                                },
+                                {
+                                    label: 'Confidence',
+                                    data: timeline.map(d => d.confidence),
+                                    borderColor: '#F59E0B',
+                                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                                    fill: true,
+                                    tension: 0.4,
+                                    borderWidth: 2.5,
+                                    pointRadius: 3,
+                                    borderDash: [5, 3]
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: {
+                                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                    ticks: { color: '#94A3B8', font: { family: 'Inter', size: 9 }, maxRotation: 0 }
+                                },
+                                y: {
+                                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                    ticks: { color: '#94A3B8', font: { family: 'Inter', size: 10 } },
+                                    min: 0,
+                                    max: 1.0
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#E2E8F0', font: { family: 'Inter', size: 10 }, boxWidth: 12 }
+                                }
+                            }
+                        }
+                    });
+                }
+            }, [loading, report]);
+
+            if (loading) {
+                return (
+                    <div class="max-w-2xl mx-auto py-32 text-center space-y-4">
+                        <span class="h-10 w-10 border-4 border-neon-blue border-t-transparent rounded-full animate-spin inline-block"></span>
+                        <p class="text-slate-400 font-medium">Aggregating session metrics and compiling reports...</p>
+                    </div>
+                );
+            }
+
+            const agg = report.aggregate_scores;
+
+            return (
+                <main class="max-w-6xl mx-auto px-6 py-8 space-y-8">
+                    {/* Header Summary */}
+                    <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-4 bg-slate-900/30 border border-white/5 rounded-3xl p-6 relative overflow-hidden">
+                        <div class="space-y-1">
+                            <h2 class="text-2xl md:text-3xl font-outfit font-extrabold text-white">Evaluation Dashboard</h2>
+                            <p class="text-slate-400 text-sm">Deterministic NLP telemetry and progression report.</p>
+                        </div>
+                        <button onClick={onReset} class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700/80 border border-slate-700 rounded-xl text-sm font-semibold text-white flex items-center gap-2 transform active:scale-95 transition-all">
+                            <i class="fas fa-sync-alt h-4 w-4"></i>
+                            New Assessment
+                        </button>
+                    </div>
+
+                    {/* High-level scores grid */}
+                    <div class="grid grid-cols-2 lg:grid-cols-7 gap-4">
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1">
+                            <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Unified Composite</span>
+                            <span class="text-3xl font-outfit font-extrabold gradient-text">{agg.composite_score}/10</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1">
+                            <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Avg Technical</span>
+                            <span class="text-3xl font-outfit font-extrabold text-neon-blue">{agg.technical_score}/10</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1">
+                            <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Semantic Sim</span>
+                            <span class="text-3xl font-outfit font-extrabold text-neon-purple">{agg.semantic_score}/10</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1">
+                            <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Communication</span>
+                            <span class="text-3xl font-outfit font-extrabold text-neon-green">{agg.communication_score}/10</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1">
+                            <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Sentiment</span>
+                            <span class="text-2xl font-outfit font-extrabold text-white block mt-1">{agg.sentiment_score}/10</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1 border border-amber-500/20">
+                            <span class="text-xs text-amber-400 font-bold uppercase tracking-wider block">Facial Confidence</span>
+                            <span class="text-3xl font-outfit font-extrabold text-amber-400">{agg.facial_confidence_score || '—'}{agg.facial_confidence_score ? '/10' : ''}</span>
+                        </div>
+                        <div class="glass-panel p-5 rounded-2xl text-center space-y-1 border border-cyan-500/20">
+                            <span class="text-xs text-cyan-400 font-bold uppercase tracking-wider block">Round 1 Score</span>
+                            <span class="text-3xl font-outfit font-extrabold text-cyan-400">{agg.round_1_score != null ? agg.round_1_score + '%' : '—'}</span>
+                        </div>
+                    </div>
+
+                    {/* Chart section */}
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Radar Category Performance */}
+                        <div class="glass-panel rounded-3xl p-6 space-y-4">
+                            <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                <i class="fas fa-bullseye text-neon-blue h-5 w-5"></i>
+                                Categorical Skills Radar
+                            </h3>
+                            <div class="h-[280px] flex items-center justify-center">
+                                <canvas ref={radarChartRef}></canvas>
+                            </div>
+                        </div>
+
+                        {/* Progression Trend Chart */}
+                        <div class="glass-panel rounded-3xl p-6 space-y-4">
+                            <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                <i class="fas fa-chart-line text-neon-purple h-5 w-5"></i>
+                                Score Progression (Adaptive Trend)
+                            </h3>
+                            <div class="h-[280px] relative">
+                                <canvas ref={trendChartRef}></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Emotional Trend Chart - Full Width */}
+                    {report.emotion_timeline && report.emotion_timeline.length > 0 && (
+                        <div class="glass-panel rounded-3xl p-6 space-y-4 border border-amber-500/10">
+                            <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                <i class="fas fa-brain text-amber-400 h-5 w-5"></i>
+                                Emotional Trend Analysis
+                                <span class="ml-auto text-xs text-slate-500 font-normal">{report.emotion_timeline.length} frames captured</span>
+                            </h3>
+                            <div class="h-[300px] relative">
+                                <canvas ref={emotionChartRef}></canvas>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Round 1 + Speech Metrics Row */}
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Round 1 Qualification Breakdown */}
+                        {report.round_1 && report.round_1.score != null && (
+                            <div class="glass-panel rounded-3xl p-6 space-y-5 border border-cyan-500/10">
+                                <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                    <i class="fas fa-clipboard-check text-cyan-400 h-5 w-5"></i>
+                                    Round 1 Objective Screening
+                                </h3>
+                                <div class="flex items-center gap-6">
+                                    <div class="relative">
+                                        <div class={`h-24 w-24 rounded-full flex items-center justify-center border-4 ${report.round_1.is_qualified ? 'border-neon-green bg-neon-green/10' : 'border-neon-red bg-neon-red/10'}`}>
+                                            <span class="text-2xl font-outfit font-black text-white">{report.round_1.score}%</span>
+                                        </div>
+                                    </div>
+                                    <div class="space-y-2 flex-1">
+                                        <div class="flex items-center gap-2">
+                                            <i class={`fas ${report.round_1.is_qualified ? 'fa-check-circle text-neon-green' : 'fa-times-circle text-neon-red'} text-lg`}></i>
+                                            <span class="font-bold text-white">{report.round_1.is_qualified ? 'QUALIFIED' : 'NOT QUALIFIED'}</span>
+                                        </div>
+                                        <p class="text-xs text-slate-400">Threshold: {report.round_1.pass_threshold}% | Total Questions: {report.round_1.total_questions}</p>
+                                        <div class="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                                            <div 
+                                                class={`h-full rounded-full transition-all ${report.round_1.is_qualified ? 'bg-gradient-to-r from-neon-green to-emerald-400' : 'bg-gradient-to-r from-neon-red to-orange-400'}`}
+                                                style={{width: `${Math.min(report.round_1.score, 100)}%`}}
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Speech Metrics */}
+                        {report.speech_metrics && report.speech_metrics.entries > 0 && (
+                            <div class="glass-panel rounded-3xl p-6 space-y-5 border border-violet-500/10">
+                                <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                    <i class="fas fa-microphone-alt text-violet-400 h-5 w-5"></i>
+                                    Speech Fluency Metrics
+                                </h3>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="bg-slate-950/50 p-4 rounded-2xl text-center border border-white/5">
+                                        <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Avg WPM</span>
+                                        <span class="text-2xl font-outfit font-extrabold text-violet-400">{report.speech_metrics.avg_wpm}</span>
+                                    </div>
+                                    <div class="bg-slate-950/50 p-4 rounded-2xl text-center border border-white/5">
+                                        <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Filler Words</span>
+                                        <span class="text-2xl font-outfit font-extrabold text-orange-400">{report.speech_metrics.total_fillers}</span>
+                                    </div>
+                                    <div class="bg-slate-950/50 p-4 rounded-2xl text-center border border-white/5">
+                                        <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Avg Duration</span>
+                                        <span class="text-2xl font-outfit font-extrabold text-sky-400">{report.speech_metrics.avg_duration}s</span>
+                                    </div>
+                                    <div class="bg-slate-950/50 p-4 rounded-2xl text-center border border-white/5">
+                                        <span class="text-xs text-slate-400 font-bold uppercase tracking-wider block">Samples</span>
+                                        <span class="text-2xl font-outfit font-extrabold text-slate-300">{report.speech_metrics.entries}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Heuristic insights and raw outputs */}
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* Insights */}
+                        <div class="glass-panel rounded-3xl p-6 space-y-4 lg:col-span-2">
+                            <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                <i class="fas fa-lightbulb text-neon-green h-5 w-5"></i>
+                                Heuristic Performance Insights
+                            </h3>
+                            <div class="space-y-4 text-sm">
+                                <div class="space-y-2">
+                                    <h4 class="font-bold text-neon-green flex items-center gap-1.5"><i class="fas fa-arrow-up text-xs"></i> Identified Strengths</h4>
+                                    <ul class="list-disc list-inside text-slate-300 space-y-1 pl-1">
+                                        {report.insights.strengths.map((str, i) => (
+                                            <li key={i}>{str}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <div class="space-y-2 border-t border-white/5 pt-4">
+                                    <h4 class="font-bold text-neon-purple flex items-center gap-1.5"><i class="fas fa-arrow-down text-xs"></i> Areas of Improvement</h4>
+                                    <ul class="list-disc list-inside text-slate-300 space-y-1 pl-1">
+                                        {report.insights.weaknesses.map((weak, i) => (
+                                            <li key={i}>{weak}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Questions timeline */}
+                        <div class="glass-panel rounded-3xl p-6 space-y-4 relative overflow-hidden">
+                            <h3 class="font-outfit font-bold text-lg text-white border-b border-white/5 pb-3 flex items-center gap-2">
+                                <i class="fas fa-tasks text-neon-blue h-5 w-5"></i>
+                                Question Timeline
+                            </h3>
+                            <div class="space-y-3 overflow-y-auto max-h-[300px] pr-1">
+                                {report.trend_data.map((q, i) => (
+                                    <div key={i} class="p-3 bg-slate-900/40 border border-white/5 rounded-xl text-xs space-y-1.5">
+                                        <div class="flex justify-between items-center">
+                                            <span class="font-bold text-slate-300">Q{q.question_number}: {q.category}</span>
+                                            <span class="text-neon-blue font-semibold">T: {q.technical_score}/10</span>
+                                        </div>
+                                        <p class="text-slate-400 italic line-clamp-2">{q.question_text}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </main>
+            );
+        }
+
+        // Main App Orchestration Controller
+        function App() {
+            const [page, setPage] = useState("landing"); // landing, register, objective, interview, dashboard
+            const [candidate, setCandidate] = useState(null);
+            const [completedInterviewId, setCompletedInterviewId] = useState(null);
+            
+            const [sessionState, setSessionState] = useState(null); // stores { id, first_question }
+
+            const handleStart = () => setPage("register");
+            
+            const handleRegistered = async (user) => {
+                setCandidate(user);
+                // Immediately boot session
+                try {
+                    const response = await axios.post(`${API_BASE}/interview/start`, { user_id: user.id });
+                    const interviewData = response.data.interview;
+                    const questionData = response.data.question;
+                    
+                    if (interviewData.current_round === 1) {
+                        setSessionState({ id: interviewData.id, question: questionData });
+                        setPage("objective");
+                    } else {
+                        setSessionState({ id: interviewData.id, question: questionData });
+                        setPage("interview");
+                    }
+                } catch (err) {
+                    alert("Failed to start session: " + err.message);
+                }
+            };
+
+            const handleRound1Qualified = async (id) => {
+                try {
+                    const response = await axios.get(`${API_BASE}/interview/next/${id}`);
+                    setSessionState({ id: id, question: response.data });
+                    setPage("interview");
+                } catch(e) {
+                    alert("Failed to load Round 2: " + (e.response?.data?.detail || e.message));
+                }
+            };
+
+            const handleRound1Failed = (id) => {
+                setCompletedInterviewId(id);
+                setPage("dashboard");
+            };
+
+            const handleFinished = (id) => {
+                setCompletedInterviewId(id);
+                setPage("dashboard");
+            };
+
+            const handleReset = () => {
+                setCompletedInterviewId(null);
+                setSessionState(null);
+                setPage("landing");
+            };
+
+            const handleLogout = () => {
+                setCandidate(null);
+                setCompletedInterviewId(null);
+                setSessionState(null);
+                setPage("landing");
+            };
+
+            return (
+                <div class="flex flex-col min-h-screen">
+                    <Header currentCandidate={candidate} onLogout={handleLogout} />
+                    
+                    <div class="flex-grow">
+                        {page === "landing" && <LandingView onStart={handleStart} />}
+                        {page === "register" && <RegisterView onRegistered={handleRegistered} />}
+                        {page === "objective" && sessionState && (
+                            <ObjectiveTestView 
+                                candidate={candidate} 
+                                initialSessionId={sessionState.id} 
+                                initialQuestion={sessionState.question} 
+                                onQualified={handleRound1Qualified}
+                                onFailed={handleRound1Failed}
+                            />
+                        )}
+                        {page === "interview" && sessionState && (
+                            <InterviewView 
+                                candidate={candidate} 
+                                initialSessionId={sessionState.id}
+                                initialQuestion={sessionState.question}
+                                onFinished={handleFinished} 
+                            />
+                        )}
+                        {page === "dashboard" && <DashboardView interviewId={completedInterviewId} onReset={handleReset} />}
+                    </div>
+                    
+                    <footer class="w-full py-6 text-center text-xs text-slate-600 border-t border-white/5 mt-auto">
+                        &copy; {new Date().getFullYear()} Adaptive NLP Intelligent Interview System. Created for production-grade deterministic evaluations.
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById("root"));
+        root.render(<App />);
+    </script>
+</body>
+</html>
